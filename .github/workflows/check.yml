@@ -1,0 +1,59 @@
+name: Stock VPS OVHcloud France
+
+on:
+  schedule:
+    - cron: "17 * * * *" # chaque heure, à la minute 17 (UTC)
+  workflow_dispatch: {}
+
+permissions:
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Interroger l'API publique OVHcloud
+        id: stock
+        run: |
+          set -euo pipefail
+          FR='["GRA","SBG","RBX","EU-WEST-RBX","PAR","EU-WEST-PAR"]'
+          check() {
+            curl -fsS --retry 3 -m 30 \
+              "https://eu.api.ovh.com/1.0/vps/order/rule/datacenter?ovhSubsidiary=FR&planCode=$1&os=Ubuntu%2024.04" \
+              | jq -r --argjson fr "$FR" \
+                  '[.datacenters[] | select(.datacenter as $d | $fr | index($d)) | select(.linuxStatus == "available") | .datacenter] | join(", ")'
+          }
+          VPS2=$(check vps-2027-model2)
+          VPS3=$(check vps-2027-model3)
+          echo "VPS-2 en France : ${VPS2:-rupture}"
+          echo "VPS-3 en France : ${VPS3:-rupture}"
+          echo "vps2=$VPS2" >> "$GITHUB_OUTPUT"
+          echo "vps3=$VPS3" >> "$GITHUB_OUTPUT"
+
+      - name: Ouvrir une issue si du stock est disponible
+        if: steps.stock.outputs.vps2 != '' || steps.stock.outputs.vps3 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VPS2: ${{ steps.stock.outputs.vps2 }}
+          VPS3: ${{ steps.stock.outputs.vps3 }}
+        run: |
+          set -euo pipefail
+          if [ -n "$VPS2" ]; then
+            TITLE="VPS-2 disponible en France ($VPS2)"
+          else
+            TITLE="VPS-3 disponible en France ($VPS3) — VPS-2 toujours en rupture"
+          fi
+          # Une seule issue ouverte à la fois : pas de notification chaque heure.
+          if [ "$(gh issue list --state open --search "$TITLE in:title" --json number --jq length)" != "0" ]; then
+            echo "Issue déjà ouverte, rien à faire."
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body "Commande vite : https://www.ovhcloud.com/fr/vps/
+
+          - VPS-2 2027 : ${VPS2:-rupture}
+          - VPS-3 2027 : ${VPS3:-rupture}
+          - Options : sans engagement, Europe, **Ubuntu 24.04**, sauvegarde automatique.
+
+          Le stock part vite. Ferme cette issue après la commande, puis supprime ce dépôt ou désactive le workflow."
