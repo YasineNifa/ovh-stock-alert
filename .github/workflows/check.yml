@@ -50,7 +50,7 @@ jobs:
             echo "Issue déjà ouverte, rien à faire."
             exit 0
           fi
-          gh issue create --title "$TITLE" --body "Commande vite : https://www.ovhcloud.com/fr/vps/
+          gh issue create --assignee YasineNifa --title "$TITLE" --body "@YasineNifa Commande vite : https://www.ovhcloud.com/fr/vps/
 
           - VPS-2 2027 : ${VPS2:-rupture}
           - VPS-3 2027 : ${VPS3:-rupture}
