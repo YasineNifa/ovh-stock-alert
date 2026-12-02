@@ -3,7 +3,12 @@ name: Stock VPS OVHcloud France
 on:
   schedule:
     - cron: "*/5 * * * *" # toutes les 5 minutes (GitHub peut retarder)
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Envoyer une notification de test"
+        type: boolean
+        default: false
 
 permissions:
   issues: write
@@ -31,8 +36,29 @@ jobs:
           echo "vps2=$VPS2" >> "$GITHUB_OUTPUT"
           echo "vps3=$VPS3" >> "$GITHUB_OUTPUT"
 
+      - name: Notification de test
+        if: inputs.test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue create --assignee YasineNifa \
+            --title "Test de notification (stock VPS)" \
+            --body "@YasineNifa Ceci est un test. Si tu reçois cette notification sur ton iPhone, l'alerte de stock marche. Tu peux fermer cette issue."
+
+      - name: Fermer les alertes quand le stock repart
+        if: "!inputs.test && steps.stock.outputs.vps2 == '' && steps.stock.outputs.vps3 == ''"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Une alerte fermée permet d'en recevoir une nouvelle au prochain retour du stock.
+          for n in $(gh issue list --state open --search "disponible en France in:title" --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Stock de nouveau épuisé. Une nouvelle alerte arrivera au prochain retour."
+          done
+
       - name: Ouvrir une issue si du stock est disponible
-        if: steps.stock.outputs.vps2 != '' || steps.stock.outputs.vps3 != ''
+        if: "!inputs.test && (steps.stock.outputs.vps2 != '' || steps.stock.outputs.vps3 != '')"
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
